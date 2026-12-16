@@ -1,0 +1,6 @@
+{
+  "name": "جدار العز - ابتدائية العش",
+  "description": "جدار تفاعلي لكتابة بطاقات الفخر والاعتزاز على الجدار بابتدائية العش، بإشراف مديرة المدرسة أ. مها الرشيدي والموجهة الطلابية أ. العنود العمري.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

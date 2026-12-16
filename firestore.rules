@@ -1,0 +1,82 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email == 'bnthadeel@gmail.com' &&
+          request.auth.token.email_verified == true
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidGreeting(data) {
+      return data.keys().hasAll(['senderName', 'senderRole', 'message', 'cardStyle', 'isPublished', 'createdAt']) &&
+        data.keys().hasOnly(['senderName', 'senderRole', 'message', 'cardStyle', 'isPublished', 'createdAt']) &&
+        data.senderName is string &&
+        data.senderName.size() >= 2 &&
+        data.senderName.size() <= 80 &&
+        data.senderRole is string &&
+        data.senderRole in ['طالبة', 'معلمة', 'ولي أمر', 'إدارية', 'ضيف'] &&
+        data.message is string &&
+        data.message.size() >= 4 &&
+        data.message.size() <= 450 &&
+        data.cardStyle is string &&
+        data.cardStyle in ['emerald', 'gold', 'ivory'] &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collections ---
+    match /greetings/{cardId} {
+      // Public wall read: requires isPublished == true on queried/fetched documents
+      allow get: if isValidId(cardId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true;
+
+      // Visitors can publish a new greeting card directly with strict schema + server timestamp
+      allow create: if isValidId(cardId) &&
+        isValidGreeting(incoming()) &&
+        incoming().isPublished == true &&
+        incoming().createdAt == request.time;
+
+      // Only verified school administrators may moderate/update or remove cards
+      allow update: if isAdmin() &&
+        isValidId(cardId) &&
+        isValidGreeting(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isPublished', 'message', 'senderName', 'senderRole', 'cardStyle']);
+
+      allow delete: if isAdmin() && isValidId(cardId);
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+  }
+}
